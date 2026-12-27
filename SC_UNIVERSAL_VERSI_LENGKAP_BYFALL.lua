@@ -20,6 +20,9 @@ local function make(class, parent, x, y, w, h, color, label, size)
     if color then o.BackgroundColor3 = color else o.BackgroundTransparency = 1 end
     if label then o.Text, o.TextColor3, o.Font, o.TextSize = label, WHITE, Enum.Font.Arcade, size or 13 end
     Instance.new("UICorner", o).CornerRadius = UDim.new(0, 10)
+    local role = color == BG and "bg" or color == ROW and "row" or color == BTN and "btn"
+        or color == rgb(20, 24, 50) and "win"
+    if role then o:SetAttribute("role", role) end
     return o
 end
 local function character()
@@ -30,16 +33,18 @@ local function character()
 end
 
 ---------------- JENDELA DAN TAB ----------------
-local main = make("Frame", gui, 0, 0, 420, 270, rgb(20, 24, 50))
+local main = make("Frame", gui, 0, 0, 420, 290, rgb(20, 24, 50))
 main.Position, main.Active, main.Draggable = UDim2.new(0.5, -210, 0, 30), true, true
 local view = workspace.CurrentCamera.ViewportSize
 local scale = Instance.new("UIScale", main)
-scale.Scale = math.min(1, view.Y * 0.8 / 270)
+scale.Scale = math.min(1, view.Y * 0.8 / 290)
 make("TextLabel", main, 14, 8, 200, 24, nil, "SC FALL HUB", 20).TextXAlignment = Enum.TextXAlignment.Left
 local mini = make("TextButton", main, 348, 6, 28, 28, BG, "_", 20)
 local close = make("TextButton", main, 384, 6, 28, 28, rgb(200, 50, 60), "X", 18)
 local pages, tabs, page, count = {}, {}, nil, 0
+local current
 local function show(name)
+    current = name
     for key, p in pairs(pages) do
         p.Visible = key == name
         tabs[key].BackgroundColor3 = key == name and BTN or ROW
@@ -47,17 +52,21 @@ local function show(name)
 end
 local tabCount = 0
 local function newPage(name)
-    tabs[name] = make("TextButton", main, 8, 40 + tabCount * 38, 92, 32, ROW, name, 12)
+    tabs[name] = make("TextButton", main, 8, 40 + tabCount * 30, 92, 27, ROW, name, 12)
     tabCount += 1
-    page = make("ScrollingFrame", main, 108, 40, 304, 222, BG)
+    page = make("ScrollingFrame", main, 108, 40, 304, 242, BG)
     page.CanvasSize, page.ScrollBarThickness = UDim2.new(), 4
     pages[name], count = page, 0
+    local layout = Instance.new("UIListLayout", page)
+    layout.Padding, layout.SortOrder = UDim.new(0, 4), Enum.SortOrder.LayoutOrder
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     tabs[name].MouseButton1Click:Connect(function() show(name) end)
 end
 local function row(name)
     local f = make("Frame", page, 6, 6 + count * 36, 288, 32, ROW)
     count += 1
-    page.CanvasSize = UDim2.fromOffset(0, 10 + count * 36)
+    f.LayoutOrder = count
     if name then make("TextLabel", f, 10, 0, 180, 32, nil, name).TextXAlignment = Enum.TextXAlignment.Left end
     return f
 end
@@ -86,6 +95,31 @@ local function stepper(name, low, high, step, value, fn)
             fn(value)
         end)
     end
+end
+
+---------------- DROPDOWN ----------------
+local PALETTE = {{"Putih", WHITE}, {"Hitam", rgb(10, 10, 10)}, {"Abu", rgb(130, 130, 140)},
+    {"Merah", rgb(230, 50, 50)}, {"Jingga", rgb(250, 140, 30)}, {"Kuning", rgb(245, 215, 40)},
+    {"Hijau", rgb(40, 180, 80)}, {"Cyan", rgb(30, 200, 220)}, {"Biru", rgb(60, 100, 230)},
+    {"Ungu", rgb(150, 70, 230)}, {"Pink", rgb(240, 90, 180)}, {"Coklat", rgb(140, 90, 50)}}
+local function dropdown(name, items, fn) -- items: {nama, warna atau nil}
+    local head = make("TextButton", row(name), 176, 5, 106, 22, BTN, "PILIH v", 11)
+    count += 1
+    local list = make("Frame", page, 0, 0, 288, math.ceil(#items / 3) * 26 + 6, ROW)
+    list.LayoutOrder, list.Visible = count, false
+    local grid = Instance.new("UIGridLayout", list)
+    grid.CellSize, grid.CellPadding = UDim2.fromOffset(90, 22), UDim2.fromOffset(4, 4)
+    grid.HorizontalAlignment, grid.SortOrder = Enum.HorizontalAlignment.Center, Enum.SortOrder.LayoutOrder
+    for i, item in ipairs(items) do
+        local b = make("TextButton", list, 0, 0, 90, 22, item[2] or rgb(90, 90, 120), item[1], 10)
+        b.LayoutOrder, b.TextStrokeTransparency = i, 0
+        b:SetAttribute("swatch", true)
+        on(b.MouseButton1Click, function()
+            list.Visible, head.Text = false, item[1] .. " v"
+            fn(item)
+        end)
+    end
+    on(head.MouseButton1Click, function() list.Visible = not list.Visible end)
 end
 
 ---------------- GERAK ----------------
@@ -133,6 +167,70 @@ toggle("NoClip", function(v)
 end)
 local gravity = workspace.Gravity
 toggle("Gravitasi bulan", function(v) workspace.Gravity = v and 35 or gravity end)
+
+-- jalan melayang setinggi lantai terakhir
+local floor, floorY
+toggle("Jalan melayang", function(v)
+    if floor then floor:Destroy() floor = nil end
+    local _, hum, root = character()
+    if v and root then
+        floorY = root.Position.Y - (hum.HipHeight > 0 and hum.HipHeight + root.Size.Y / 2 or 3)
+        floor = Instance.new("Part")
+        floor.Anchored, floor.Transparency, floor.Size = true, 1, Vector3.new(8, 1, 8)
+        floor.Parent = workspace
+    end
+end)
+on(Run.Stepped, function()
+    local char, hum, root = character()
+    if not (floor and hum) then return end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {char, floor}
+    local hit = workspace:Raycast(root.Position, Vector3.new(0, -4.5, 0), params)
+    if hit and hit.Instance.CanCollide then floorY = hit.Position.Y end
+    floor.Position = Vector3.new(root.Position.X, floorY - 0.55, root.Position.Z)
+end)
+
+-- anti knockback
+local anti, safe = false, nil
+local MOVERS = {"BodyVelocity", "BodyForce", "BodyThrust", "BodyAngularVelocity", "LinearVelocity",
+    "VectorForce", "AngularVelocity"}
+toggle("Anti Knockback", function(v)
+    anti, safe = v, nil
+    local _, hum = character()
+    if hum then
+        hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not v)
+        hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not v)
+    end
+end)
+local function guard()
+    local char, hum, root = character()
+    if not (anti and hum) or velocity then return end
+    for _, o in ipairs(char:GetDescendants()) do
+        if table.find(MOVERS, o.ClassName) then o:Destroy() end
+    end
+    -- pemain lain tidak bisa mendorong badan kita
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player and other.Character then
+            for _, o in ipairs(other.Character:GetDescendants()) do
+                if o:IsA("BasePart") then o.CanCollide = false end
+            end
+        end
+    end
+    local v = root.AssemblyLinearVelocity
+    local flat = Vector3.new(v.X, 0, v.Z).Magnitude
+    if flat > hum.WalkSpeed * 1.4 + 8 or v.Y > 90 then
+        root.AssemblyLinearVelocity = hum.MoveDirection * hum.WalkSpeed
+        root.AssemblyAngularVelocity = Vector3.zero
+        if safe and (root.Position - safe.Position).Magnitude < 60 then root.CFrame = safe end
+        hum.PlatformStand = false
+        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+    else
+        safe = root.CFrame
+    end
+end
+on(Run.Stepped, guard)
+on(Run.Heartbeat, guard)
 
 on(Run.Stepped, function()
     local char, hum = character()
@@ -196,9 +294,7 @@ end)
 
 ---------------- VISUAL ----------------
 newPage("VISUAL")
-local esp, color, marks = false, 1, {}
-local COLORS = {{"PUTIH", WHITE}, {"MERAH", rgb(255, 40, 40)}, {"KUNING", rgb(255, 230, 0)},
-    {"HIJAU", rgb(40, 255, 80)}, {"BIRU", rgb(40, 140, 255)}, {"UNGU", rgb(170, 60, 255)}, {"PELANGI"}}
+local esp, color, marks = false, Color3.new(1, 1, 1), {}
 local function clear()
     for _, o in ipairs(marks) do o:Destroy() end
     marks = {}
@@ -206,7 +302,7 @@ end
 local function draw()
     clear()
     if not esp then return end
-    local c = COLORS[color][2] or Color3.fromHSV(os.clock() * 0.3 % 1, 1, 1)
+    local c = color or Color3.fromHSV(os.clock() * 0.3 % 1, 1, 1)
     for _, other in ipairs(Players:GetPlayers()) do
         local head = other ~= player and other.Character and other.Character:FindFirstChild("Head")
         if head then
@@ -222,9 +318,10 @@ local function draw()
     end
 end
 toggle("ESP player + nama", function(v) esp = v draw() end)
-button("Warna ESP", "PUTIH", function(b)
-    color = color % #COLORS + 1
-    b.Text = COLORS[color][1]
+local espColors = table.clone(PALETTE)
+table.insert(espColors, {"Pelangi"})
+dropdown("Warna ESP", espColors, function(item)
+    color = item[2]
     draw()
 end)
 local light = {}
@@ -312,9 +409,64 @@ emote("dance3", "Joget 3")
 on(player.CharacterAdded, stopEmote)
 table.insert(cleanups, stopEmote)
 
+---------------- EMOTE ----------------
+newPage("EMOTE")
+local emote, tenths = nil, 10
+local function stopEmote()
+    if emote then emote:Stop() emote = nil end
+end
+local speedRow = row("Kecepatan: 1.0x")
+for i, sign in ipairs({-1, 1}) do
+    local b = make("TextButton", speedRow, 196 + (i - 1) * 45, 5, 41, 22, BTN, sign < 0 and "-" or "+", 16)
+    on(b.MouseButton1Click, function()
+        -- langkah 0.1 di bawah 1x
+        local step = (tenths + (sign > 0 and 1 or 0) <= 10) and 1 or 5
+        tenths = math.clamp(tenths + sign * step, 1, 30)
+        speedRow:FindFirstChildOfClass("TextLabel").Text = string.format("Kecepatan: %.1fx", tenths / 10)
+    end)
+end
+on(Run.Heartbeat, function()
+    if emote and emote.IsPlaying then emote:AdjustSpeed(tenths / 10) end
+end)
+button("Hentikan emote", "STOP", stopEmote)
+local function playing(hum)
+    local animator = hum:FindFirstChildOfClass("Animator")
+    return animator and animator:GetPlayingAnimationTracks() or {}
+end
+for _, name in ipairs({"dance", "dance2", "dance3", "wave", "cheer", "laugh", "point"}) do
+    button(name, "PLAY", function()
+        local _, hum = character()
+        if not hum then return end
+        stopEmote()
+        local before = {}
+        for _, t in ipairs(playing(hum)) do before[t] = true end
+        pcall(function() hum:PlayEmote(name) end)
+        task.wait(0.1)
+        for _, t in ipairs(playing(hum)) do
+            if not before[t] then emote = t end
+        end
+    end)
+end
+-- emote yang terpasang di avatarmu
+pcall(function()
+    local _, hum = character()
+    for name, ids in pairs(hum:GetAppliedDescription():GetEmotes()) do
+        button(string.sub(name, 1, 22), "PLAY", function()
+            local _, h = character()
+            stopEmote()
+            pcall(function()
+                local ok, track = h:PlayEmoteAndGetAnimTrackById(ids[1])
+                if ok then emote = track end
+            end)
+        end)
+    end
+end)
+table.insert(cleanups, stopEmote)
+
 ---------------- AI (GEMINI) ----------------
 newPage("AI")
-local MODEL = "gemini-4-hydrogen"
+page:FindFirstChildOfClass("UIListLayout"):Destroy()
+local MODEL = "gemini-3.8-flash"
 local KEY_FILE = "scfall_key.txt" -- disimpan di HP, jangan taruh key di script
 local request = request or http_request or (syn and syn.request)
 local key, lastId, busy = nil, nil, false
@@ -329,103 +481,4 @@ end
 local keyBox = inputBox(6, 200, key and "Key tersimpan" or "Tempel API key di sini")
 local saveKey = make("TextButton", page, 212, 6, 82, 28, BTN, "SIMPAN", 12)
 local askBox = inputBox(40, 200, "Ketik pertanyaan...")
-local send = make("TextButton", page, 212, 40, 82, 28, GREEN, "KIRIM", 12)
-local answer = make("TextLabel", page, 8, 76, 282, 20, nil, "Jawaban muncul di sini.", 13)
-answer.Font, answer.TextWrapped, answer.AutomaticSize = Enum.Font.Gotham, true, Enum.AutomaticSize.Y
-answer.TextXAlignment, answer.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
-page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-
-on(saveKey.MouseButton1Click, function()
-    local typed = keyBox.Text:gsub("%s", "")
-    if typed == "" then return end
-    key, lastId = typed, nil
-    pcall(function() writefile(KEY_FILE, key) end)
-    keyBox.Text, keyBox.PlaceholderText = "", "Key tersimpan"
-end)
-
-local function readAnswer(data)
-    local out = {}
-    for _, step in ipairs(data.steps or {}) do
-        if step.type == "model_output" then
-            for _, c in ipairs(step.content or {}) do
-                if c.text then table.insert(out, c.text) end
-            end
-        end
-    end
-    for _, c in ipairs(data.outputs or {}) do
-        if c.type == "text" and c.text then table.insert(out, c.text) end
-    end
-    return data.output_text or table.concat(out, "\n")
-end
-
-on(send.MouseButton1Click, function()
-    local question = askBox.Text
-    if busy or question == "" then return end
-    if not key then answer.Text = "Simpan API key dulu." return end
-    if not request then answer.Text = "Executor tidak mendukung request." return end
-    busy, send.Text, answer.Text = true, "...", "Menunggu jawaban..."
-    task.delay(30, function()
-    if busy then
-        answer.Text = "Tidak ada balasan 30 detik, coba lagi."
-        busy, send.Text = false, "KIRIM"
-    end
-end)
-    local ok, result = pcall(function()
-        local res = request({
-            Url = "https://generativelanguage.googleapis.com/v1beta/interactions",
-            Method = "POST",
-            Headers = {["Content-Type"] = "application/json", ["x-goog-api-key"] = key},
-            Body = Http:JSONEncode({
-                model = MODEL, input = question, previous_interaction_id = lastId,
-                generation_config = {thinking_level = "low"},
-                system_instruction = "Jawab singkat dalam bahasa pengguna, tanpa markdown.",
-            }),
-        })
-        local data = Http:JSONDecode(res.Body)
-        if res.StatusCode ~= 200 then
-            lastId = nil
-            return "Error " .. res.StatusCode .. ": " .. tostring(data.error and data.error.message)
-        end
-        lastId = data.id
-        local text = readAnswer(data)
-        return text ~= "" and text or "Jawaban kosong, coba lagi."
-    end)
-    answer.Text = ok and result or ("Gagal: " .. tostring(result):sub(-200))
-    askBox.Text, busy, send.Text = "", false, "KIRIM"
-end)
-
----------------- TUTUP, KECILKAN, UKURAN ----------------
-show("GERAK")
-local logo = make("TextButton", gui, 20, 90, 54, 54, rgb(244, 67, 54), "X", 30)
-logo.Visible, logo.Draggable = false, true
-logo:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-on(mini.MouseButton1Click, function() main.Visible, logo.Visible = false, true end)
-on(logo.MouseButton1Click, function() main.Visible, logo.Visible = true, false end)
-local grip = make("TextButton", main, 8, 240, 26, 24, BG, "✥", 18)
-local from, start
-local function press(t) return t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 end
-on(grip.InputBegan, function(i)
-    if press(i.UserInputType) then from, start, main.Draggable = i.Position, scale.Scale, false end
-end)
-on(Input.InputChanged, function(i)
-    if from and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
-        local d = i.Position - from
-        scale.Scale = math.clamp(start + (d.Y - d.X) / 400, 0.5, 1.8)
-    end
-end)
-on(Input.InputEnded, function(i)
-    if press(i.UserInputType) then from, main.Draggable = nil, true end
-end)
-task.spawn(function()
-    while gui.Parent do
-        if esp then draw() end
-        task.wait(1)
-    end
-end)
-local function shutdown()
-    for _, fn in ipairs(cleanups) do pcall(fn) end
-    for _, c in ipairs(connections) do c:Disconnect() end
-    gui:Destroy()
-end
-env.SCHUB_CLOSE = shutdown
-on(close.MouseButton1Click, shutdown)
+local send = make("TextButton", page, 212, 40, 82, 28, GREEN, "KIRIM", 1
