@@ -1,4 +1,4 @@
--- SC FALL HUB | Universal
+-- SC FALL HUB v2 | Universal
 repeat task.wait() until game:IsLoaded()
 local Players, Input, Run = game:GetService("Players"), game:GetService("UserInputService"), game:GetService("RunService")
 local Lighting, Teleport, Http = game:GetService("Lighting"), game:GetService("TeleportService"), game:GetService("HttpService")
@@ -38,7 +38,7 @@ main.Position, main.Active, main.Draggable = UDim2.new(0.5, -210, 0, 30), true, 
 local view = workspace.CurrentCamera.ViewportSize
 local scale = Instance.new("UIScale", main)
 scale.Scale = math.min(1, view.Y * 0.8 / 290)
-make("TextLabel", main, 14, 8, 200, 24, nil, "SC FALL HUB", 20).TextXAlignment = Enum.TextXAlignment.Left
+make("TextLabel", main, 14, 8, 200, 24, nil, "SC FALL HUB v2", 20).TextXAlignment = Enum.TextXAlignment.Left
 local mini = make("TextButton", main, 348, 6, 28, 28, BG, "_", 20)
 local close = make("TextButton", main, 384, 6, 28, 28, rgb(200, 50, 60), "X", 18)
 local pages, tabs, page, count = {}, {}, nil, 0
@@ -52,6 +52,10 @@ local function show(name)
 end
 local tabCount = 0
 local function newPage(name)
+    if pages[name] then
+        page, count = pages[name], #pages[name]:GetChildren()
+        return
+    end
     tabs[name] = make("TextButton", main, 8, 40 + tabCount * 30, 92, 27, ROW, name, 12)
     tabCount += 1
     page = make("ScrollingFrame", main, 108, 40, 304, 242, BG)
@@ -243,7 +247,6 @@ on(Run.Stepped, function()
         end
     end
 end)
-
 on(Run.RenderStepped, function()
     local _, hum = character()
     if not (velocity and velocity.Parent and hum) then return end
@@ -373,81 +376,44 @@ end)
 
 ---------------- EMOTE ----------------
 newPage("EMOTE")
-local track, emoteSpeed = nil, 1
-local function stopEmote()
-    if track then track:Stop() track = nil end
-end
--- ambil animasi dari script Animate milik karakter (R6 maupun R15)
-local function emote(folderName, label)
-    button(label, "PLAY", function(b)
-        stopEmote()
-        local char, hum = character()
-        local animate = char and char:FindFirstChild("Animate")
-        local folder = animate and animate:FindFirstChild(folderName)
-        local anim = folder and folder:FindFirstChildOfClass("Animation")
-        local animator = hum and hum:FindFirstChildOfClass("Animator")
-        if not (anim and animator) then b.Text = "TIDAK ADA" return end
-        local ok, result = pcall(function() return animator:LoadAnimation(anim) end)
-        if not ok then b.Text = "GAGAL" return end
-        track = result
-        track.Priority, track.Looped = Enum.AnimationPriority.Action, true
-        track:Play()
-        track:AdjustSpeed(emoteSpeed)
-    end)
-end
-button("Hentikan emote", "STOP", stopEmote)
-stepper("Kecepatan emote", 1, 5, 1, 1, function(v)
-    emoteSpeed = v
-    if track then track:AdjustSpeed(v) end
-end)
-emote("wave", "Lambaikan tangan")
-emote("point", "Menunjuk")
-emote("cheer", "Bersorak")
-emote("laugh", "Tertawa")
-emote("dance", "Joget 1")
-emote("dance2", "Joget 2")
-emote("dance3", "Joget 3")
-on(player.CharacterAdded, stopEmote)
-table.insert(cleanups, stopEmote)
-
----------------- EMOTE ----------------
-newPage("EMOTE")
 local emote, tenths = nil, 10
 local function stopEmote()
     if emote then emote:Stop() emote = nil end
 end
-local speedRow = row("Kecepatan: 1.0x")
+local speedRow = row("Kecepatan emote: 1.0x")
 for i, sign in ipairs({-1, 1}) do
     local b = make("TextButton", speedRow, 196 + (i - 1) * 45, 5, 41, 22, BTN, sign < 0 and "-" or "+", 16)
     on(b.MouseButton1Click, function()
         -- langkah 0.1 di bawah 1x
         local step = (tenths + (sign > 0 and 1 or 0) <= 10) and 1 or 5
         tenths = math.clamp(tenths + sign * step, 1, 30)
-        speedRow:FindFirstChildOfClass("TextLabel").Text = string.format("Kecepatan: %.1fx", tenths / 10)
+        speedRow:FindFirstChildOfClass("TextLabel").Text = string.format("Kecepatan emote: %.1fx", tenths / 10)
     end)
 end
 on(Run.Heartbeat, function()
     if emote and emote.IsPlaying then emote:AdjustSpeed(tenths / 10) end
 end)
 button("Hentikan emote", "STOP", stopEmote)
-local function playing(hum)
-    local animator = hum:FindFirstChildOfClass("Animator")
-    return animator and animator:GetPlayingAnimationTracks() or {}
-end
-for _, name in ipairs({"dance", "dance2", "dance3", "wave", "cheer", "laugh", "point"}) do
-    button(name, "PLAY", function()
-        local _, hum = character()
-        if not hum then return end
+for _, info in ipairs({{"wave", "Lambaikan tangan"}, {"point", "Menunjuk"}, {"cheer", "Bersorak"},
+    {"laugh", "Tertawa"}, {"dance", "Joget 1"}, {"dance2", "Joget 2"}, {"dance3", "Joget 3"}}) do
+    local name = info[1]
+    button(info[2], "PLAY", function(btn)
         stopEmote()
-        local before = {}
-        for _, t in ipairs(playing(hum)) do before[t] = true end
-        pcall(function() hum:PlayEmote(name) end)
-        task.wait(0.1)
-        for _, t in ipairs(playing(hum)) do
-            if not before[t] then emote = t end
-        end
+        local char, hum = character()
+        local animate = char and char:FindFirstChild("Animate")
+        local folder = animate and animate:FindFirstChild(name)
+        local anim = folder and folder:FindFirstChildOfClass("Animation")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if not (anim and animator) then btn.Text = "TIDAK ADA" return end
+        local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
+        if not ok then btn.Text = "GAGAL" return end
+        emote = track
+        emote.Priority, emote.Looped = Enum.AnimationPriority.Action, true
+        emote:Play()
+        emote:AdjustSpeed(tenths / 10)
     end)
 end
+
 -- emote yang terpasang di avatarmu
 pcall(function()
     local _, hum = character()
@@ -462,6 +428,7 @@ pcall(function()
         end)
     end
 end)
+on(player.CharacterAdded, stopEmote)
 table.insert(cleanups, stopEmote)
 
 ---------------- AI (GEMINI) ----------------
