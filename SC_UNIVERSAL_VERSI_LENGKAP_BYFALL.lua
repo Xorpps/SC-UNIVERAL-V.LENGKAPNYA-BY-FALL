@@ -314,7 +314,7 @@ table.insert(cleanups, stopEmote)
 
 ---------------- AI (GEMINI) ----------------
 newPage("AI")
-local MODEL = "gemini-4-hydrogen"
+local MODEL = "gemini-3.8-flash"
 local KEY_FILE = "scfall_key.txt" -- disimpan di HP, jangan taruh key di script
 local request = request or http_request or (syn and syn.request)
 local key, lastId, busy = nil, nil, false
@@ -364,6 +364,12 @@ on(send.MouseButton1Click, function()
     if not key then answer.Text = "Simpan API key dulu." return end
     if not request then answer.Text = "Executor tidak mendukung request." return end
     busy, send.Text, answer.Text = true, "...", "Menunggu jawaban..."
+    task.delay(30, function()
+    if busy then
+        answer.Text = "Tidak ada balasan 30 detik, coba lagi."
+        busy, send.Text = false, "KIRIM"
+    end
+end)
     local ok, result = pcall(function()
         local res = request({
             Url = "https://generativelanguage.googleapis.com/v1beta/interactions",
@@ -371,6 +377,7 @@ on(send.MouseButton1Click, function()
             Headers = {["Content-Type"] = "application/json", ["x-goog-api-key"] = key},
             Body = Http:JSONEncode({
                 model = MODEL, input = question, previous_interaction_id = lastId,
+                generation_config = {thinking_level = "low"},
                 system_instruction = "Jawab singkat dalam bahasa pengguna, tanpa markdown.",
             }),
         })
@@ -383,7 +390,7 @@ on(send.MouseButton1Click, function()
         local text = readAnswer(data)
         return text ~= "" and text or "Jawaban kosong, coba lagi."
     end)
-    answer.Text = ok and result or "Gagal terhubung, coba lagi."
+    answer.Text = ok and result or ("Gagal: " .. tostring(result):sub(-200))
     askBox.Text, busy, send.Text = "", false, "KIRIM"
 end)
 
