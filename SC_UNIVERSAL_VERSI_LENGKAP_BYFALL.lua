@@ -201,8 +201,7 @@ toggle("Anti Knockback", function(v)
     if hum then
         hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not v)
         hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not v)
-        end
-
+    end
 end)
 local function guard()
     local char, hum, root = character()
@@ -283,6 +282,7 @@ button("TP ke player", "GO", function()
         char:PivotTo(target.Character:GetPivot() * CFrame.new(0, 0, 4))
     end
 end)
+
 local clickTp = false
 toggle("Tap untuk teleport", function(v) clickTp = v end)
 on(Input.TouchTapInWorld, function(pos, processed)
