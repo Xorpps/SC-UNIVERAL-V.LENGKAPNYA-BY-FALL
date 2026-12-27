@@ -273,6 +273,120 @@ button("Reset karakter", "GO", function()
     if hum then hum.Health = 0 end
 end)
 
+---------------- EMOTE ----------------
+newPage("EMOTE")
+local track, emoteSpeed = nil, 1
+local function stopEmote()
+    if track then track:Stop() track = nil end
+end
+-- ambil animasi dari script Animate milik karakter (R6 maupun R15)
+local function emote(folderName, label)
+    button(label, "PLAY", function(b)
+        stopEmote()
+        local char, hum = character()
+        local animate = char and char:FindFirstChild("Animate")
+        local folder = animate and animate:FindFirstChild(folderName)
+        local anim = folder and folder:FindFirstChildOfClass("Animation")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if not (anim and animator) then b.Text = "TIDAK ADA" return end
+        local ok, result = pcall(function() return animator:LoadAnimation(anim) end)
+        if not ok then b.Text = "GAGAL" return end
+        track = result
+        track.Priority, track.Looped = Enum.AnimationPriority.Action, true
+        track:Play()
+        track:AdjustSpeed(emoteSpeed)
+    end)
+end
+button("Hentikan emote", "STOP", stopEmote)
+stepper("Kecepatan emote", 1, 5, 1, 1, function(v)
+    emoteSpeed = v
+    if track then track:AdjustSpeed(v) end
+end)
+emote("wave", "Lambaikan tangan")
+emote("point", "Menunjuk")
+emote("cheer", "Bersorak")
+emote("laugh", "Tertawa")
+emote("dance", "Joget 1")
+emote("dance2", "Joget 2")
+emote("dance3", "Joget 3")
+on(player.CharacterAdded, stopEmote)
+table.insert(cleanups, stopEmote)
+
+---------------- AI (GEMINI) ----------------
+newPage("AI")
+local MODEL = "gemini-4-hydrogen"
+local KEY_FILE = "scfall_key.txt" -- disimpan di HP, jangan taruh key di script
+local request = request or http_request or (syn and syn.request)
+local key, lastId, busy = nil, nil, false
+pcall(function() if isfile(KEY_FILE) then key = readfile(KEY_FILE) end end)
+
+local function inputBox(y, w, hint)
+    local b = make("TextBox", page, 6, y, w, 28, ROW, "", 12)
+    b.Font, b.PlaceholderText, b.ClearTextOnFocus = Enum.Font.Gotham, hint, false
+    b.ClipsDescendants = true
+    return b
+end
+local keyBox = inputBox(6, 200, key and "Key tersimpan" or "Tempel API key di sini")
+local saveKey = make("TextButton", page, 212, 6, 82, 28, BTN, "SIMPAN", 12)
+local askBox = inputBox(40, 200, "Ketik pertanyaan...")
+local send = make("TextButton", page, 212, 40, 82, 28, GREEN, "KIRIM", 12)
+local answer = make("TextLabel", page, 8, 76, 282, 20, nil, "Jawaban muncul di sini.", 13)
+answer.Font, answer.TextWrapped, answer.AutomaticSize = Enum.Font.Gotham, true, Enum.AutomaticSize.Y
+answer.TextXAlignment, answer.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+on(saveKey.MouseButton1Click, function()
+    local typed = keyBox.Text:gsub("%s", "")
+    if typed == "" then return end
+    key, lastId = typed, nil
+    pcall(function() writefile(KEY_FILE, key) end)
+    keyBox.Text, keyBox.PlaceholderText = "", "Key tersimpan"
+end)
+
+local function readAnswer(data)
+    local out = {}
+    for _, step in ipairs(data.steps or {}) do
+        if step.type == "model_output" then
+            for _, c in ipairs(step.content or {}) do
+                if c.text then table.insert(out, c.text) end
+            end
+        end
+    end
+    for _, c in ipairs(data.outputs or {}) do
+        if c.type == "text" and c.text then table.insert(out, c.text) end
+    end
+    return data.output_text or table.concat(out, "\n")
+end
+
+on(send.MouseButton1Click, function()
+    local question = askBox.Text
+    if busy or question == "" then return end
+    if not key then answer.Text = "Simpan API key dulu." return end
+    if not request then answer.Text = "Executor tidak mendukung request." return end
+    busy, send.Text, answer.Text = true, "...", "Menunggu jawaban..."
+    local ok, result = pcall(function()
+        local res = request({
+            Url = "https://generativelanguage.googleapis.com/v1beta/interactions",
+            Method = "POST",
+            Headers = {["Content-Type"] = "application/json", ["x-goog-api-key"] = key},
+            Body = Http:JSONEncode({
+                model = MODEL, input = question, previous_interaction_id = lastId,
+                system_instruction = "Jawab singkat dalam bahasa pengguna, tanpa markdown.",
+            }),
+        })
+        local data = Http:JSONDecode(res.Body)
+        if res.StatusCode ~= 200 then
+            lastId = nil
+            return "Error " .. res.StatusCode .. ": " .. tostring(data.error and data.error.message)
+        end
+        lastId = data.id
+        local text = readAnswer(data)
+        return text ~= "" and text or "Jawaban kosong, coba lagi."
+    end)
+    answer.Text = ok and result or "Gagal terhubung, coba lagi."
+    askBox.Text, busy, send.Text = "", false, "KIRIM"
+end)
+
 ---------------- TUTUP, KECILKAN, UKURAN ----------------
 show("GERAK")
 local logo = make("TextButton", gui, 20, 90, 54, 54, rgb(244, 67, 54), "X", 30)
