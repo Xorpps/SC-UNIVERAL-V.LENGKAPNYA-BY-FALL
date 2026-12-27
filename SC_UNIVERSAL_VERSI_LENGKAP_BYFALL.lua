@@ -314,7 +314,7 @@ table.insert(cleanups, stopEmote)
 
 ---------------- AI (GEMINI) ----------------
 newPage("AI")
-local MODEL = "gemini-3.8-flash"
+local MODEL = "gemini-4-hydrogen"
 local KEY_FILE = "scfall_key.txt" -- disimpan di HP, jangan taruh key di script
 local request = request or http_request or (syn and syn.request)
 local key, lastId, busy = nil, nil, false
