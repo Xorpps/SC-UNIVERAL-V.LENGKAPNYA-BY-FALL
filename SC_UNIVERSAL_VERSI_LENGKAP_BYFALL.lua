@@ -201,7 +201,8 @@ toggle("Anti Knockback", function(v)
     if hum then
         hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not v)
         hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not v)
-    end
+        end
+
 end)
 local function guard()
     local char, hum, root = character()
@@ -481,4 +482,151 @@ end
 local keyBox = inputBox(6, 200, key and "Key tersimpan" or "Tempel API key di sini")
 local saveKey = make("TextButton", page, 212, 6, 82, 28, BTN, "SIMPAN", 12)
 local askBox = inputBox(40, 200, "Ketik pertanyaan...")
-local send = make("TextButton", page, 212, 40, 82, 28, GREEN, "KIRIM", 1
+local send = make("TextButton", page, 212, 40, 82, 28, GREEN, "KIRIM", 12)
+local answer = make("TextLabel", page, 8, 76, 282, 20, nil, "Jawaban muncul di sini.", 13)
+answer.Font, answer.TextWrapped, answer.AutomaticSize = Enum.Font.Gotham, true, Enum.AutomaticSize.Y
+answer.TextXAlignment, answer.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+on(saveKey.MouseButton1Click, function()
+    local typed = keyBox.Text:gsub("%s", "")
+    if typed == "" then return end
+    key, lastId = typed, nil
+    pcall(function() writefile(KEY_FILE, key) end)
+    keyBox.Text, keyBox.PlaceholderText = "", "Key tersimpan"
+end)
+
+local function readAnswer(data)
+    local out = {}
+    for _, step in ipairs(data.steps or {}) do
+        if step.type == "model_output" then
+            for _, c in ipairs(step.content or {}) do
+                if c.text then table.insert(out, c.text) end
+            end
+        end
+    end
+    for _, c in ipairs(data.outputs or {}) do
+        if c.type == "text" and c.text then table.insert(out, c.text) end
+    end
+    return data.output_text or table.concat(out, "\n")
+end
+
+on(send.MouseButton1Click, function()
+    local question = askBox.Text
+    if busy or question == "" then return end
+    if not key then answer.Text = "Simpan API key dulu." return end
+    if not request then answer.Text = "Executor tidak mendukung request." return end
+    busy, send.Text, answer.Text = true, "...", "Menunggu jawaban..."
+    task.delay(30, function()
+        if busy then busy, send.Text, answer.Text = false, "KIRIM", "Tidak ada balasan, coba lagi." end
+    end)
+    local ok, result = pcall(function()
+        local res = request({
+            Url = "https://generativelanguage.googleapis.com/v1beta/interactions",
+            Method = "POST",
+            Headers = {["Content-Type"] = "application/json", ["x-goog-api-key"] = key},
+            Body = Http:JSONEncode({
+                model = MODEL, input = question, previous_interaction_id = lastId,
+                system_instruction = "Jawab singkat dalam bahasa pengguna, tanpa markdown.",
+            }),
+        })
+        local data = Http:JSONDecode(res.Body)
+        if res.StatusCode ~= 200 then
+            lastId = nil
+            return "Error " .. res.StatusCode .. ": " .. tostring(data.error and data.error.message)
+        end
+        lastId = data.id
+        local text = readAnswer(data)
+        return text ~= "" and text or "Jawaban kosong, coba lagi."
+    end)
+    answer.Text = ok and result or ("Gagal: " .. tostring(result):sub(-200))
+    askBox.Text, busy, send.Text = "", false, "KIRIM"
+end)
+
+---------------- PENGATURAN UI ----------------
+newPage("UI")
+local UI_FILE = "scfall_ui.json"
+local cfg = {theme = {64, 73, 134}, accent = {176, 183, 249}, text = {255, 255, 255},
+    alpha = 0, bright = 0, corner = 10, font = "Arcade"}
+pcall(function() for k, v in pairs(Http:JSONDecode(readfile(UI_FILE))) do cfg[k] = v end end)
+local function shade(c, amount)
+    return c:Lerp(amount > 0 and Color3.new(1, 1, 1) or Color3.new(0, 0, 0), math.abs(amount))
+end
+local function apply()
+    local theme, k = rgb(table.unpack(cfg.theme)), cfg.bright / 100
+    BG, ROW = shade(theme, k), shade(shade(theme, -0.4), k)
+    BTN = shade(rgb(table.unpack(cfg.accent)), k)
+    local colors = {bg = BG, row = ROW, btn = BTN, win = shade(shade(theme, -0.7), k)}
+    for _, o in ipairs(gui:GetDescendants()) do
+        if not o:FindFirstAncestorWhichIsA("BillboardGui") then
+            local role = o:GetAttribute("role")
+            if role then
+                if o.BackgroundColor3 ~= GREEN then o.BackgroundColor3 = colors[role] end
+                o.BackgroundTransparency = cfg.alpha / 100
+            end
+            if o:IsA("UICorner") and o.Parent.Name ~= "Logo" then o.CornerRadius = UDim.new(0, cfg.corner) end
+            if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+                if not o:GetAttribute("swatch") then
+                    o.TextColor3, o.Font = rgb(table.unpack(cfg.text)), Enum.Font[cfg.font]
+                end
+            end
+        end
+    end
+    show(current)
+    pcall(function() writefile(UI_FILE, Http:JSONEncode(cfg)) end)
+end
+local function colorChoice(name, key)
+    dropdown(name, PALETTE, function(item)
+        local c = item[2]
+        cfg[key] = {math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255)}
+        apply()
+    end)
+end
+colorChoice("Warna tema", "theme")
+colorChoice("Warna tombol", "accent")
+colorChoice("Warna tulisan", "text")
+dropdown("Font", {{"Arcade"}, {"Gotham"}, {"GothamBlack"}, {"Code"}, {"Cartoon"}, {"SciFi"}},
+    function(item) cfg.font = item[1] apply() end)
+stepper("Transparan %", 0, 80, 10, cfg.alpha, function(v) cfg.alpha = v apply() end)
+stepper("Cahaya UI", -50, 50, 10, cfg.bright, function(v) cfg.bright = v apply() end)
+stepper("Sudut bulat", 0, 16, 2, cfg.corner, function(v) cfg.corner = v apply() end)
+local exposure = Lighting.ExposureCompensation
+stepper("Cahaya game", -3, 3, 1, 0, function(v) Lighting.ExposureCompensation = exposure + v end)
+table.insert(cleanups, function() Lighting.ExposureCompensation = exposure end)
+
+---------------- TUTUP, KECILKAN, UKURAN ----------------
+show("GERAK")
+local logo = make("TextButton", gui, 20, 90, 54, 54, rgb(244, 67, 54), "X", 30)
+logo.Visible, logo.Draggable, logo.Name = false, true, "Logo"
+logo:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+on(mini.MouseButton1Click, function() main.Visible, logo.Visible = false, true end)
+on(logo.MouseButton1Click, function() main.Visible, logo.Visible = true, false end)
+local grip = make("TextButton", main, 8, 262, 26, 24, BG, "✥", 18)
+local from, start
+local function press(t) return t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 end
+on(grip.InputBegan, function(i)
+    if press(i.UserInputType) then from, start, main.Draggable = i.Position, scale.Scale, false end
+end)
+on(Input.InputChanged, function(i)
+    if from and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+        local d = i.Position - from
+        scale.Scale = math.clamp(start + (d.Y - d.X) / 400, 0.5, 1.8)
+    end
+end)
+on(Input.InputEnded, function(i)
+    if press(i.UserInputType) then from, main.Draggable = nil, true end
+end)
+apply()
+task.spawn(function()
+    while gui.Parent do
+        if esp then draw() end
+        task.wait(1)
+    end
+end)
+local function shutdown()
+    for _, fn in ipairs(cleanups) do pcall(fn) end
+    for _, c in ipairs(connections) do c:Disconnect() end
+    gui:Destroy()
+end
+env.SCHUB_CLOSE = shutdown
+on(close.MouseButton1Click, shutdown)
