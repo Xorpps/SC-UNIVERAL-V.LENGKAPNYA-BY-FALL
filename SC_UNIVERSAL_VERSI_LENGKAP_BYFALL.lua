@@ -128,13 +128,13 @@ end
 
 ---------------- GERAK ----------------
 newPage("GERAK")
-local walkOn, walk, oldWalk = false, 50, 16
+local walkOn, walk, oldWalk = false, 50, 1
 toggle("WalkSpeed", function(v)
     local _, hum = character()
     if v and hum then oldWalk = hum.WalkSpeed elseif hum then hum.WalkSpeed = oldWalk end
     walkOn = v
 end)
-stepper("Kecepatan jalan", 16, 300, 10, 50, function(v) walk = v end)
+stepper("Kecepatan jalan", 0.1, 0.2, 0.5, 0.7, 1, 16, 300, 10, 50, function(v) walk = v end)
 local jumpOn, jump, oldJump, oldUse = false, 100, 50, true
 toggle("JumpPower", function(v)
     local _, hum = character()
