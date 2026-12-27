@@ -243,6 +243,7 @@ on(Run.Stepped, function()
         end
     end
 end)
+
 on(Run.RenderStepped, function()
     local _, hum = character()
     if not (velocity and velocity.Parent and hum) then return end
@@ -282,7 +283,6 @@ button("TP ke player", "GO", function()
         char:PivotTo(target.Character:GetPivot() * CFrame.new(0, 0, 4))
     end
 end)
-
 local clickTp = false
 toggle("Tap untuk teleport", function(v) clickTp = v end)
 on(Input.TouchTapInWorld, function(pos, processed)
